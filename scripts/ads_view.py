@@ -114,6 +114,7 @@ ADS_CSS = """
 .dates input{background:var(--p2);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 9px;color-scheme:dark}
 .pre{display:flex;gap:4px;flex-wrap:wrap}.pre button{background:var(--panel);border:1px solid var(--bd);color:var(--mu);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px}
 .pre button.on{background:var(--ac);border-color:var(--ac);color:#04101f;font-weight:700}
+.csel{background:var(--p2);border:1px solid rgba(79,156,255,.55);color:var(--tx);border-radius:8px;padding:7px 10px;font-size:15px;font-weight:600;max-width:420px;margin:0 6px 0 4px;cursor:pointer}
 .ib{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;margin-left:12px}
 .ib:hover{background:#388bfd}.ibs{background:transparent;color:#58a6ff;border:1px solid rgba(88,166,255,.45);border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;white-space:nowrap}
 .intp{background:var(--panel);border:1px solid rgba(79,156,255,.45);border-radius:12px;padding:16px 18px;margin:0 0 16px;font-size:14px;line-height:1.5}
@@ -287,7 +288,10 @@ function interp(cid){
  if(c.cvr!=null&&c.clk>=50&&c.cvr<REF.cvr*0.6&&!why.some(function(w){return/100 clics/.test(w)}))why.push('Pocos clics se vuelven lead: '+c.cvr.toFixed(1)+' de cada 100 (lo sano es ~'+REF.cvr+'+). Revisa que la landing cargue rápido en celular, que diga lo mismo que el anuncio y que el formulario sea corto.');
  if(ac&&ac.cpl&&c.cpl&&c.cpl>ac.cpl*1.3)det.push('Su costo por lead ('+money(c.cpl)+') es '+pcs(pc(c.cpl,ac.cpl))+' más caro que el promedio de la cuenta ('+money(ac.cpl)+') en el mismo periodo.');
  // entrega y creativos
- if(c.nd<len*0.6&&len>=7)why.push('Solo tuvo entrega '+c.nd+' de '+len+' días: estuvo pausada, sin presupuesto o con anuncios en revisión parte del periodo.');
+ var dd=Object.keys(c.days).map(Number),d1=dd.length?Math.min.apply(null,dd):null,d2=dd.length?Math.max.apply(null,dd):null,span=dd.length?d2-d1+1:0;
+ if(span>=7&&c.nd<span*0.7)why.push('Entre su primer y último día con gasto ('+iso(d1)+' → '+iso(d2)+') estuvo '+(span-c.nd)+' de '+span+' días sin entrega: se pausó, se quedó sin presupuesto o tuvo anuncios en revisión.');
+ if(d2!=null&&S.to-d2>3)det.push('Dejó de gastar el '+iso(d2)+'; desde entonces no ha generado leads nuevos de Meta.');
+ if(d1!=null&&d1-S.from>3&&!cid)det.push('El primer gasto del periodo fue el '+iso(d1)+'.');
  var ads=Object.keys(c.ads).map(function(i){var x=c.ads[i];x.i=+i;return x}).filter(function(x){return x.spend>0}).sort(function(a,b){return b.spend-a.spend});
  if(ads.length){var top=ads[0],sh=100*top.spend/c.spend;
   if(ads.length==1)todo.push('Solo un anuncio tuvo gasto. Sube 2 o 3 creativos nuevos (otra imagen, otro gancho) para que Meta tenga con qué probar y no se queme el único.');
@@ -320,8 +324,13 @@ function render(){
  var t={spend:sum(inCamp,'spend'),imp:sum(inCamp,'imp'),clk:sum(inCamp,'clk'),leads:sum(inCamp,'leads')},k=zc();
  Object.keys(R.camp).forEach(function(c){if(!S.camp||c==S.camp){var x=R.camp[c];['leads','citas','asistio','ventas','ingreso','n'].forEach(function(f){k[f]+=x[f]})}});
  var cpl=t.leads?t.spend/t.leads:null;
- $('xSel').innerHTML=(S.camp?'📊 '+esc(P.camps[S.camp]||S.camp)+'<a data-c="">× ver todas</a>':'📊 Todas las campañas')+'<small>'+iso(S.from)+' → '+iso(S.to)+'</small>';
- $('xSel').innerHTML+='<button class="ib" data-int="1">🔎 Interpretar desempeño</button>';
+ var act={},csp={};P.ads.forEach(function(a){if((a[3]||'').toUpperCase()=='ACTIVE')act[a[2]]=1});R.ads.forEach(function(a){csp[a.cid]=(csp[a.cid]||0)+a.spend});
+ var opts=Object.keys(P.camps).filter(function(c){return csp[c]>0||R.camp[c]||act[c]||c==S.camp})
+  .sort(function(x,y){return(act[y]?1:0)-(act[x]?1:0)||(csp[y]||0)-(csp[x]||0)});
+ $('xSel').innerHTML='📊<select class="csel" id="xCampSel" title="Elige una campaña para ver solo sus métricas y anuncios"><option value="">Todas las campañas ('+opts.length+')</option>'+
+  opts.map(function(c){return'<option value="'+esc(c)+'"'+(S.camp==c?' selected':'')+'>'+(act[c]?'● ':'○ ')+esc(P.camps[c]||c)+' · '+money(csp[c]||0)+'</option>'}).join('')+'</select>'+
+  (S.camp?'<a data-c="">× ver todas</a>':'')+'<small>'+iso(S.from)+' → '+iso(S.to)+'</small>'+
+  '<button class="ib" data-int="1">🔎 Interpretar desempeño'+(S.camp?' de esta campaña':'')+'</button>';
  $('xInt').innerHTML=S.int?'<div class="intp">'+interp(S.camp)+'</div>':'';
  $('xRange').textContent=iso(S.from)+' → '+iso(S.to)+(S.camp?' · '+(P.camps[S.camp]||S.camp):' · todas las campañas');
  $('xFrom').value=iso(S.from);$('xTo').value=iso(S.to);
@@ -374,6 +383,7 @@ $('xChips').onclick=function(e){var b=e.target.closest('.chip');if(!b)return;S.f
 function pick(c){S.camp=c;render();$('xSel').scrollIntoView({behavior:'smooth',block:'start'})}
 $('xCpa').onclick=function(e){var b=e.target.closest('[data-int]');if(b){S.int=1;pick(b.dataset.int);return}var r=e.target.closest('tr.row');if(r)pick(r.dataset.c)};
 $('xSel').onclick=function(e){if(e.target.closest('[data-int]')){S.int=!S.int;render();return}if(e.target.closest('a'))pick('')};
+$('xSel').onchange=function(e){if(e.target.id=='xCampSel')pick(e.target.value)};
 $('xInt').onclick=function(e){if(e.target.closest('[data-close]')){S.int=0;render()}};
 $('xSide').onclick=function(e){var b=e.target.closest('.sc');if(b)pick(b.dataset.c)};
 render();
