@@ -209,8 +209,24 @@ def build(con, cl):
     daily = [(a, d, float(s), im, ck, ld) for a, d, s, im, ck, ld in con.run(
         """select ad_id, d, spend, imp, clk, leads from cockpit.centiads_meta_daily
            where account_id = any(:m) and d >= :d0 and (spend > 0 or imp > 0)""", m=metas, d0=D0)]
-    ops, pipes = ghl_opportunities(cl)
-    crm = crm_rows(cl, ops, pipes, camps)
+    # si GHL falla (p. ej. sub-cuenta desactivada), se usa el último CRM guardado y Meta sigue al día
+    key = f"crm_cache:{cl['id']}"
+    try:
+        ops, pipes = ghl_opportunities(cl)
+        crm = crm_rows(cl, ops, pipes, camps)
+        con.run("""insert into cockpit.app_settings(key, value) values (:k, :v)
+                   on conflict (key) do update set value = excluded.value""",
+                k=key, v=json.dumps([[c, u, d.isoformat(), lv, val] for c, u, d, lv, val in crm]))
+    except Exception as e:  # noqa: BLE001
+        r = con.run("select value from cockpit.app_settings where key = :k", k=key)
+        if not r:
+            raise
+        log(f"AVISO {cl['name']}: GHL no respondió ({e}); uso el último CRM guardado")
+        ops = []
+        crm = [(c, u, date.fromisoformat(d), lv, val) for c, u, d, lv, val in json.loads(r[0][0])]
+        for c, *_ in crm:
+            camps.setdefault(c, (cl.get("camps") or {}).get(c) or f"Campaña {c}")
+        cl["_ghl_falla"] = True
     remap = [(a, b, date.fromisoformat(c)) for a, b, c in cl.get("remap") or ()]
     account = {"id": cl["id"], "name": cl["name"], "currency": "MXN", "target_cpl": cl.get("target_cpl", 100)}
     payload = ads_view.build_payload(account, ads, daily, crm, camps, D0, date.today(),
@@ -259,6 +275,8 @@ def main():
                 k = sync_meta_ads(con, cfg, acct)
                 log(f"  Meta {acct}: {n} filas diarias · {k} anuncios")
             build(con, cl)
+            if cl.pop("_ghl_falla", False):
+                fallas.append(cl["name"] + " (solo GHL)")
         except Exception as e:  # noqa: BLE001 — un cliente con error no detiene a los demás
             fallas.append(cl["name"])
             log(f"ERROR {cl['name']}: {e}")
