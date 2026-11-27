@@ -9,3 +9,4 @@ preview/
 .ghl_token
 .centiads_ingest_key
 app/
+.centiads_usuarios

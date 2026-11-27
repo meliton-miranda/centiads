@@ -89,6 +89,10 @@ def _link_parts(cr):
         cta = {"type": afs["call_to_action_types"][0]}
     msg = ld.get("message") or vd.get("message") or ((afs.get("bodies") or [{}])[0].get("text"))
     title = ld.get("name") or vd.get("title") or ((afs.get("titles") or [{}])[0].get("text"))
+    msg_types = ("MESSAGE_PAGE", "WHATSAPP_MESSAGE", "INSTAGRAM_MESSAGE", "SEND_MESSAGE", "MESSAGE_US")
+    if (vd.get("page_welcome_message") or ld.get("page_welcome_message") or cta.get("type") in msg_types
+            or re.search(r"(m\.me|wa\.me|api\.whatsapp)", link or "")):
+        raise MetaError("anuncio de mensajes")
     if not link or not oss.get("page_id"):
         raise MetaError("sin link")
     cta = {"type": cta.get("type") or "LEARN_MORE", "value": {"link": link}}
