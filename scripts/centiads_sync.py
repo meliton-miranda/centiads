@@ -211,6 +211,24 @@ def build(con, cl):
            where account_id = any(:m) and d >= :d0 and (spend > 0 or imp > 0)""", m=metas, d0=D0)]
     # si GHL falla (p. ej. sub-cuenta desactivada), se usa el último CRM guardado y Meta sigue al día
     key = f"crm_cache:{cl['id']}"
+    if not cl.get("pit"):  # cliente sin sub-cuenta GHL conectada: tablero solo con Meta
+        ops, crm = [], []
+    else:
+        ops, crm = sync_crm(con, cl, camps, key)
+    remap = [(a, b, date.fromisoformat(c)) for a, b, c in cl.get("remap") or ()]
+    account = {"id": cl["id"], "name": cl["name"], "currency": "MXN", "target_cpl": cl.get("target_cpl", 100)}
+    payload = ads_view.build_payload(account, ads, daily, crm, camps, D0, date.today(),
+                                     cl.get("crm_cur", "MXN"), remap=remap)
+    con.run("""insert into cockpit.centiads_payloads(account_id, name, payload, updated_at)
+               values (:a, :n, cast(:p as jsonb), now())
+               on conflict (account_id) do update set name = excluded.name, payload = excluded.payload,
+               updated_at = now()""", a=cl["id"], n=cl["name"], p=json.dumps(payload, separators=(",", ":")))
+    log(f"{cl['name']}: anuncios {len(ads)} · días-anuncio {len(payload['m'])} · gasto "
+        f"${sum(r[2] for r in daily):,.0f} · oport. GHL {len(ops)} (con UTM {len(crm)}) · "
+        f"ventas {sum(1 for r in payload['crm'] if r[3] == 3)}")
+
+
+def sync_crm(con, cl, camps, key):
     try:
         ops, pipes = ghl_opportunities(cl)
         crm = crm_rows(cl, ops, pipes, camps)
@@ -227,17 +245,7 @@ def build(con, cl):
         for c, *_ in crm:
             camps.setdefault(c, (cl.get("camps") or {}).get(c) or f"Campaña {c}")
         cl["_ghl_falla"] = True
-    remap = [(a, b, date.fromisoformat(c)) for a, b, c in cl.get("remap") or ()]
-    account = {"id": cl["id"], "name": cl["name"], "currency": "MXN", "target_cpl": cl.get("target_cpl", 100)}
-    payload = ads_view.build_payload(account, ads, daily, crm, camps, D0, date.today(),
-                                     cl.get("crm_cur", "MXN"), remap=remap)
-    con.run("""insert into cockpit.centiads_payloads(account_id, name, payload, updated_at)
-               values (:a, :n, cast(:p as jsonb), now())
-               on conflict (account_id) do update set name = excluded.name, payload = excluded.payload,
-               updated_at = now()""", a=cl["id"], n=cl["name"], p=json.dumps(payload, separators=(",", ":")))
-    log(f"{cl['name']}: anuncios {len(ads)} · días-anuncio {len(payload['m'])} · gasto "
-        f"${sum(r[2] for r in daily):,.0f} · oport. GHL {len(ops)} (con UTM {len(crm)}) · "
-        f"ventas {sum(1 for r in payload['crm'] if r[3] == 3)}")
+    return ops, crm
 
 
 def seed_ads(con, path):
