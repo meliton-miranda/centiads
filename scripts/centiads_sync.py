@@ -263,12 +263,35 @@ def seed_ads(con, path):
     log("anuncios importados:", len(rows))
 
 
+def import_daily(con, path):
+    """Carga gasto diario por campaña de una cuenta sin acceso por API (un "anuncio" por campaña).
+    Archivo: {"account": id, "rows": [{d, cid, name, status?, spend, imp, clk, leads}]}"""
+    data = json.load(open(path))
+    acct = data["account"]
+    for r in data["rows"]:
+        ad = "c" + r["cid"]
+        con.run("""insert into cockpit.centiads_meta_daily(ad_id, d, account_id, campaign_id, spend, imp, clk, leads)
+                   values (:i, :d, :a, :c, :s, :im, :cl, :l)
+                   on conflict (ad_id, d) do update set spend = excluded.spend, imp = excluded.imp,
+                   clk = excluded.clk, leads = excluded.leads""",
+                i=ad, d=date.fromisoformat(r["d"]), a=acct, c=r["cid"], s=r["spend"], im=r["imp"],
+                cl=r["clk"], l=r["leads"])
+        con.run("""insert into cockpit.centiads_meta_ads(ad_id, account_id, name, campaign_id, campaign_name, status)
+                   values (:i, :a, :n, :c, :n, :st)
+                   on conflict (ad_id) do update set name = excluded.name, campaign_name = excluded.campaign_name,
+                   status = coalesce(excluded.status, cockpit.centiads_meta_ads.status), updated_at = now()""",
+                i=ad, a=acct, n=r["name"], c=r["cid"], st=r.get("status"))
+    log("filas importadas:", len(data["rows"]))
+
+
 def main():
     args = sys.argv[1:]
     server.load_env()
     con = server.connect()
     if "--seed-ads" in args:
         return seed_ads(con, args[args.index("--seed-ads") + 1])
+    if "--import-daily" in args:
+        return import_daily(con, args[args.index("--import-daily") + 1])
     cfg = load_cfg(con)
     refresh_token(con, cfg)
     since = date.fromisoformat(args[args.index("--since") + 1]) if "--since" in args else date.today() - timedelta(days=10)
@@ -278,7 +301,9 @@ def main():
         if only and cl["id"] not in only:
             continue
         try:
-            for acct in cl["meta"]:
+            # meta_source "manual": el gasto se carga aparte (p. ej. Restituere, desde el reporte de Meta de
+            # Lead Machine porque su cuenta publicitaria no es accesible); aquí solo se refresca el CRM
+            for acct in ([] if cl.get("meta_source") == "manual" else cl["meta"]):
                 n = sync_meta_daily(con, cfg, acct, max(since, D0), until)
                 k = sync_meta_ads(con, cfg, acct)
                 log(f"  Meta {acct}: {n} filas diarias · {k} anuncios")
