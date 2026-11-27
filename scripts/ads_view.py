@@ -251,12 +251,18 @@ function render(){
  $('xRange').textContent=iso(S.from)+' → '+iso(S.to)+(S.camp?' · '+(P.camps[S.camp]||S.camp):' · todas las campañas');
  $('xFrom').value=iso(S.from);$('xTo').value=iso(S.to);
  document.querySelectorAll('#xPre button').forEach(function(b){b.classList.toggle('on',+b.dataset.f==S.from&&+b.dataset.t==S.to)});
+ // costo por lead: con los leads que llegaron a GHL; si la cuenta no tiene CRM, con los leads que reporta Meta
+ var cplx=k.leads?t.spend/k.leads:cpl,cpc=k.citas?t.spend/k.citas:null;
  $('xKpis').innerHTML=
   '<div class="kpi"><span>Gasto Meta</span><b>'+money(t.spend)+'</b><small>'+esc(A.cur)+'</small></div>'+
-  '<div class="kpi"><span>Leads Meta</span><b>'+num(t.leads)+'</b><small>CPL <b class="'+cplCls(cpl)+'" style="display:inline;font-size:11px">'+(cpl==null?'—':money(cpl))+'</b> · meta '+money(T)+'</small></div>'+
+  '<div class="kpi c"><span>Costo por lead</span><b class="'+(cplx==null&&t.spend?'r':cplCls(cplx))+'">'+(cplx==null?(t.spend?'Sin leads':'—'):money(cplx))+'</b><small>'+
+   (k.leads?'gasto ÷ '+num(k.leads)+' leads CRM · meta '+money(T):cpl!=null?'gasto ÷ '+num(t.leads)+' leads Meta · meta '+money(T):money(t.spend)+' gastados sin leads')+'</small></div>'+
+  '<div class="kpi c"><span>Costo por cita</span><b class="'+(cpc==null&&t.spend?'r':'')+'">'+(cpc==null?(t.spend?'Sin citas':'—'):money(cpc))+'</b><small>'+
+   (k.citas?'gasto ÷ '+k.citas+' citas · '+k.asistio+' asistieron':money(t.spend)+' gastados sin citas')+'</small></div>'+
+  '<div class="kpi"><span>Leads Meta</span><b>'+num(t.leads)+'</b><small>CPL Meta '+(cpl==null?'—':money(cpl))+'</small></div>'+
   '<div class="kpi"><span>Impresiones</span><b>'+num(t.imp)+'</b><small>CTR '+(t.imp?(100*t.clk/t.imp).toFixed(2)+'%':'—')+' · CPM '+(t.imp?money(1000*t.spend/t.imp,2):'—')+'</small></div>'+
-  '<div class="kpi c"><span>Leads en CRM</span><b>'+num(k.leads)+'</b><small>'+(k.leads?money(t.spend/k.leads)+' por lead CRM':'sin leads en GHL')+'</small></div>'+
-  '<div class="kpi c"><span>Citas (CRM)</span><b>'+k.citas+'</b><small>'+(k.citas?money(t.spend/k.citas)+' por cita · '+k.asistio+' asistieron':'—')+'</small></div>'+
+  '<div class="kpi c"><span>Leads en CRM</span><b>'+num(k.leads)+'</b><small>'+(k.leads?'llegaron a Lead Machine':'sin leads en GHL')+'</small></div>'+
+  '<div class="kpi c"><span>Citas (CRM)</span><b>'+k.citas+'</b><small>'+(k.citas?k.asistio+' asistieron'+(k.leads?' · '+(100*k.citas/k.leads).toFixed(0)+'% de los leads':''):'—')+'</small></div>'+
   '<div class="kpi c"><span>Clientes (CRM)</span><b class="'+(k.ventas?'g':'')+'">'+k.ventas+'</b><small>'+(k.citas?(100*k.ventas/k.citas).toFixed(0)+'% de las citas cierran':'—')+'</small></div>'+
   '<div class="kpi c"><span>CPA · costo por cliente</span><b class="'+(k.ventas?'':'r')+'">'+(k.ventas?money(t.spend/k.ventas):'Sin ventas')+'</b><small>'+(k.ventas?'gasto ÷ clientes del periodo':money(t.spend)+' gastados sin cliente')+'</small></div>'+
   '<div class="kpi c"><span>Ingreso (CRM)</span><b>'+money(k.ingreso)+'</b><small>'+esc(A.crmCur)+'</small></div>';
