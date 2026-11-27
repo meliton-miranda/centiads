@@ -121,6 +121,8 @@ ADS_CSS = """
 .intp h4{margin:0 0 4px;font-size:16px}.intp .sub{color:var(--mu);font-size:12px;margin-bottom:10px}
 .intp h5{margin:12px 0 4px;font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
 .intp ul{margin:0;padding-left:18px}.intp li{margin:3px 0}.intp .x{float:right;background:none;border:0;color:var(--mu);font-size:18px;cursor:pointer}
+.intp .rb{display:inline-block;font-size:15px;font-weight:700;padding:4px 12px;border-radius:999px;margin:6px 0 2px}
+.intp .rb.g{background:rgba(46,160,67,.18);color:var(--g)}.intp .rb.r{background:rgba(248,81,73,.15);color:var(--r)}.intp .rb.a{background:rgba(210,153,34,.15);color:var(--a)}
 .intp .vd{font-size:15px;font-weight:600;margin:6px 0}.intp .vd.r{color:var(--r)}.intp .vd.a{color:var(--a)}.intp .vd.g{color:var(--g)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 16px}
 .kpi{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}.kpi span{color:var(--mu);font-size:12px;display:block}
@@ -267,57 +269,73 @@ function pcs(v){return v==null?'':(v>0?'+':'')+v.toFixed(0)+'%'}
 function f2(v){return v==null?'—':v.toFixed(2)+'%'}
 function interp(cid){
  var len=S.to-S.from+1,c=agg(cid,S.from,S.to),pf=Math.max(0,S.from-len),pt=S.from-1,pr=pt>=0?agg(cid,pf,pt):null,ac=cid?agg('',S.from,S.to):null;
- var name=cid?(P.camps[cid]||cid):'todas las campañas',pv=pr&&pr.spend>0&&pr.L>0,why=[],ok=[],todo=[],det=[];
- if(!c.spend&&!c.L)return'<h4>'+esc(name)+'</h4><div class="vd">No hubo gasto ni leads en este periodo.</div><div class="sub">Elige un rango de fechas donde la campaña haya estado activa.</div>';
- // veredicto
- var vd=c.L?num(c.L)+' leads a '+money(c.cpl)+' cada uno ('+(c.cpl<=T?'dentro':'por encima')+' de tu meta de '+money(T)+')':money(c.spend)+' gastados sin ningún lead',cls=!c.L?'r':c.cpl<=T?'g':c.cpl<=T*1.2?'a':'r';
- if(pv)vd+=' · '+(c.L>=pr.L?'subieron':'bajaron')+' '+Math.abs(pc(c.L,pr.L)).toFixed(0)+'% contra los '+len+' días anteriores ('+num(pr.L)+' leads)';
- // descomposición: leads = gasto ÷ CPM × CTR × conversión del clic
+ var name=cid?(P.camps[cid]||cid):'todas las campañas',pv=pr&&pr.spend>0&&pr.L>0,why=[],ok=[],todo=[],det=[],F={};
+ if(!c.spend&&!c.L)return'<button class="x" data-close="1" title="Cerrar">×</button><h4>🔎 Interpretación · '+esc(name)+'</h4><div class="vd">No hubo gasto ni leads en este periodo.</div><div class="sub">Elige un rango de fechas en el que la campaña haya estado activa.</div>';
+ // resultado: con periodo anterior se pesan el cambio en leads y en costo por lead; sin él, se compara contra la meta
+ var dL=pv?pc(c.L,pr.L):null,dC=pv&&c.cpl?pc(c.cpl,pr.cpl):null,res,rwhy;
+ if(!c.L){res='neg';rwhy='Hubo '+money(c.spend)+' de inversión sin leads registrados'}
+ else if(pv){var sc=dL-(dC||0);res=sc>=15?'pos':sc<=-15?'neg':'igual';
+  rwhy='Leads '+(dL>=0?'+':'')+dL.toFixed(0)+'% ('+num(pr.L)+' → '+num(c.L)+') y costo por lead '+(dC>=0?'+':'')+dC.toFixed(0)+'% ('+money(pr.cpl)+' → '+money(c.cpl)+') frente a los '+len+' días anteriores'}
+ else{res=c.cpl<=T?'pos':c.cpl<=T*1.2?'igual':'neg';rwhy='No hay un periodo anterior comparable; se compara contra la meta de '+money(T)+' por lead'}
+ var cls={pos:'g',neg:'r',igual:'a'}[res],rtxt={pos:'▲ Positivo',neg:'▼ Negativo',igual:'● Se mantiene igual'}[res];
+ var vd=c.L?num(c.L)+' leads con un costo de '+money(c.cpl)+' cada uno'+(c.cpl<=T?' (dentro de la meta de '+money(T)+')':' (meta: '+money(T)+')'):money(c.spend)+' de inversión sin leads registrados';
+ // descomposición: leads = inversión ÷ CPM × CTR × conversión del clic
  if(pv&&c.imp&&pr.imp&&c.clk&&pr.clk){
   var fx=[['sp',Math.log(c.spend/pr.spend)],['cpm',-Math.log(c.cpm/pr.cpm)],['ctr',Math.log(c.ctr/pr.ctr)],['cvr',Math.log((c.cvr||0.01)/(pr.cvr||0.01))]];
   fx.sort(function(a,b){return a[1]-b[1]});
-  fx.forEach(function(x){var k=x[0],v=x[1];if(Math.abs(v)<0.1)return;var bad=v<0;
-   if(k=='sp')(bad?why:ok).push((bad?'Se invirtió menos: ':'Se invirtió más: ')+money(c.spend)+' contra '+money(pr.spend)+' ('+pcs(pc(c.spend,pr.spend))+'). Con menos presupuesto Meta muestra menos el anuncio y llegan menos leads aunque todo lo demás funcione igual.');
-   if(k=='cpm')(bad?why:ok).push((bad?'Meta cobró más caro por mostrar el anuncio: ':'Meta cobró más barato por mostrar el anuncio: ')+'CPM de '+money(c.cpm,2)+' contra '+money(pr.cpm,2)+' ('+pcs(pc(c.cpm,pr.cpm))+')'+(bad?'. Suele pasar por audiencia saturada, más competencia (fin de mes, temporada alta) o un público muy chico.':'.'));
-   if(k=='ctr')(bad?why:ok).push((bad?'El anuncio atrae menos clics: ':'El anuncio atrae más clics: ')+'CTR de '+f2(c.ctr)+' contra '+f2(pr.ctr)+(bad?'. Es señal de fatiga del creativo: la gente ya lo vio y lo ignora.':'.'));
-   if(k=='cvr')(bad?why:ok).push((bad?'Menos personas dejan sus datos después del clic: ':'Más personas dejan sus datos después del clic: ')+'de cada 100 clics, '+(c.cvr||0).toFixed(1)+' se volvieron lead (antes '+(pr.cvr||0).toFixed(1)+')'+(bad?'. El problema está en la página o el formulario, no en el anuncio.':'.'))});
+  fx.forEach(function(x){var k=x[0],v=x[1];if(Math.abs(v)<0.14)return;var bad=v<0;if(bad)F[k]=1;
+   if(k=='sp')(bad?why:ok).push('La inversión '+(bad?'bajó':'subió')+' '+Math.abs(pc(c.spend,pr.spend)).toFixed(0)+'% ('+money(pr.spend)+' → '+money(c.spend)+')'+
+    (bad?(res=='neg'?'. Con menos presupuesto, Meta muestra menos los anuncios y eso reduce el volumen de leads.':', aun así el volumen de leads creció.'):'.'));
+   if(k=='cpm')(bad?why:ok).push('El costo por mostrar los anuncios (CPM) '+(bad?'subió':'bajó')+' '+Math.abs(pc(c.cpm,pr.cpm)).toFixed(0)+'% ('+money(pr.cpm,2)+' → '+money(c.cpm,2)+')'+
+    (bad?'. Puede deberse a más competencia en la subasta (cierre de mes, temporada) o a un público que ya vio los anuncios muchas veces.':'.'));
+   if(k=='ctr')(bad?why:ok).push('La proporción de personas que dan clic al anuncio (CTR) '+(bad?'bajó':'subió')+' de '+f2(pr.ctr)+' a '+f2(c.ctr)+
+    (bad?'. Puede indicar que el anuncio ya lleva tiempo circulando y el público responde menos.':'.'));
+   if(k=='cvr')(bad?why:ok).push('De cada 100 clics, '+(c.cvr||0).toFixed(1)+' se convirtieron en lead (antes '+(pr.cvr||0).toFixed(1)+')'+
+    (bad?'. El cambio ocurre después del clic, así que conviene revisar la página de destino y el formulario.':'.'))});
  }
- // contra referencias (y contra la cuenta) cuando no hay con qué comparar o el dato es extremo
- if(c.ctr!=null&&c.ctr<REF.ctr*0.7&&!why.some(function(w){return/CTR/.test(w)}))why.push('CTR bajo: '+f2(c.ctr)+' (lo sano en seguros es ≥ '+REF.ctr+'%). El creativo o el texto no están llamando la atención.');
- if(c.cpm!=null&&c.cpm>REF.cpm*1.5&&!why.some(function(w){return/CPM/.test(w)}))why.push('Mostrar el anuncio está caro: CPM de '+money(c.cpm,2)+' (referencia ~'+money(REF.cpm)+'). Revisa si el público es muy chico o está saturado.');
- if(c.cvr!=null&&c.clk>=50&&c.cvr<REF.cvr*0.6&&!why.some(function(w){return/100 clics/.test(w)}))why.push('Pocos clics se vuelven lead: '+c.cvr.toFixed(1)+' de cada 100 (lo sano es ~'+REF.cvr+'+). Revisa que la landing cargue rápido en celular, que diga lo mismo que el anuncio y que el formulario sea corto.');
- if(ac&&ac.cpl&&c.cpl&&c.cpl>ac.cpl*1.3)det.push('Su costo por lead ('+money(c.cpl)+') es '+pcs(pc(c.cpl,ac.cpl))+' más caro que el promedio de la cuenta ('+money(ac.cpl)+') en el mismo periodo.');
- // entrega y creativos
+ // contra referencias del sector cuando el dato está muy fuera de rango
+ if(c.ctr!=null&&c.ctr<REF.ctr*0.7&&!F.ctr){F.ctr=1;why.push('El CTR está en '+f2(c.ctr)+'; como referencia, en seguros suele estar alrededor de '+REF.ctr+'% o más.')}
+ if(c.cpm!=null&&c.cpm>REF.cpm*1.5&&!F.cpm){F.cpm=1;why.push('El CPM está en '+money(c.cpm,2)+', por arriba de la referencia aproximada de '+money(REF.cpm)+'.')}
+ if(c.cvr!=null&&c.clk>=50&&c.cvr<REF.cvr*0.6&&!F.cvr){F.cvr=1;why.push('De cada 100 clics, '+c.cvr.toFixed(1)+' se convierten en lead; como referencia, suele estar alrededor de '+REF.cvr+' o más.')}
+ if(ac&&ac.cpl&&c.cpl&&c.cpl>ac.cpl*1.3)det.push('Su costo por lead ('+money(c.cpl)+') está '+Math.abs(pc(c.cpl,ac.cpl)).toFixed(0)+'% arriba del promedio de la cuenta en el mismo periodo ('+money(ac.cpl)+').');
+ // entrega y anuncios
  var dd=Object.keys(c.days).map(Number),d1=dd.length?Math.min.apply(null,dd):null,d2=dd.length?Math.max.apply(null,dd):null,span=dd.length?d2-d1+1:0;
- if(span>=7&&c.nd<span*0.7)why.push('Entre su primer y último día con gasto ('+iso(d1)+' → '+iso(d2)+') estuvo '+(span-c.nd)+' de '+span+' días sin entrega: se pausó, se quedó sin presupuesto o tuvo anuncios en revisión.');
- if(d2!=null&&S.to-d2>3)det.push('Dejó de gastar el '+iso(d2)+'; desde entonces no ha generado leads nuevos de Meta.');
- if(d1!=null&&d1-S.from>3&&!cid)det.push('El primer gasto del periodo fue el '+iso(d1)+'.');
+ if(span>=7&&c.nd<span*0.7){F.entrega=1;why.push('Entre el '+iso(d1)+' y el '+iso(d2)+' hubo '+(span-c.nd)+' de '+span+' días sin inversión (pausa, presupuesto agotado o anuncios en revisión).')}
+ if(d2!=null&&S.to-d2>3)det.push('El último día con inversión fue el '+iso(d2)+'.');
  var ads=Object.keys(c.ads).map(function(i){var x=c.ads[i];x.i=+i;return x}).filter(function(x){return x.spend>0}).sort(function(a,b){return b.spend-a.spend});
  if(ads.length){var top=ads[0],sh=100*top.spend/c.spend;
-  if(ads.length==1)todo.push('Solo un anuncio tuvo gasto. Sube 2 o 3 creativos nuevos (otra imagen, otro gancho) para que Meta tenga con qué probar y no se queme el único.');
-  else if(sh>70)det.push('El '+sh.toFixed(0)+'% del gasto se fue a un solo anuncio ("'+esc(P.ads[top.i][1])+'"); los demás casi no tuvieron oportunidad.');
-  var waste=ads.filter(function(x){return x.spend>=T&&!x.ml});if(waste.length&&!c.crm.leads)det.push(waste.length+' anuncio(s) gastaron más de '+money(T)+' sin un solo lead de Meta.');
-  var rej=Object.keys(c.ads).filter(function(i){return/DISAPPROVED|WITH_ISSUES/.test((P.ads[i][3]||'').toUpperCase())});if(rej.length)why.push(rej.length+' anuncio(s) están rechazados o con problemas en Meta.');}
- // medición: Meta vs CRM
- if(c.crm.leads&&c.ml&&c.ml>c.crm.leads*1.5)why.push('Meta reporta '+c.ml+' leads pero al CRM solo llegaron '+c.crm.leads+'. Se están perdiendo leads entre el formulario y Lead Machine, o les falta la UTM.');
- if(c.ml&&!c.crm.leads&&P.crm.length)det.push('Ningún lead de esta campaña llegó al CRM con su UTM: revisa que el enlace del anuncio lleve utm_id.');
+  if(ads.length==1)F.unico=1;
+  else if(sh>70)det.push('El '+sh.toFixed(0)+'% de la inversión se concentró en un anuncio ("'+esc(P.ads[top.i][1])+'").');
+  var waste=ads.filter(function(x){return x.spend>=T&&!x.ml});if(waste.length&&!c.crm.leads)det.push(waste.length+' anuncio(s) invirtieron más de '+money(T)+' sin leads registrados en Meta.');
+  var rej=Object.keys(c.ads).filter(function(i){return/DISAPPROVED|WITH_ISSUES/.test((P.ads[i][3]||'').toUpperCase())});if(rej.length){F.rech=1;why.push(rej.length+' anuncio(s) aparecen como rechazados o con observaciones en Meta.')}}
+ // medición: Meta contra CRM
+ if(c.crm.leads&&c.ml&&c.ml>c.crm.leads*1.5){F.track=1;why.push('Meta registra '+c.ml+' leads y en el CRM aparecen '+c.crm.leads+' con UTM de esta campaña. Puede haber leads que no se están conectando con Lead Machine o que llegan sin UTM.')}
+ if(c.ml&&!c.crm.leads&&P.crm.length){F.track=1;det.push('Ningún lead de esta campaña aparece en el CRM con su UTM.')}
  // embudo en el CRM
  var k=c.crm;if(k.leads>=10){var r1=100*k.citas/k.leads,r2=k.citas?100*k.asistio/k.citas:null,r3=k.asistio?100*k.ventas/k.asistio:null;
-  det.push('De '+k.leads+' leads: '+k.citas+' agendaron ('+r1.toFixed(0)+'%), '+k.asistio+' asistieron'+(r2!=null?' ('+r2.toFixed(0)+'% de las citas)':'')+' y '+k.ventas+' contrataron.');
-  if(r1<REF.cita*0.6)todo.push('Solo el '+r1.toFixed(0)+'% de los leads agenda cita (lo sano es ~'+REF.cita+'%). Revisa la velocidad de contacto: llamar o escribir en los primeros 5 minutos duplica las citas.');
-  if(r2!=null&&k.citas>=5&&r2<REF.asis*0.7)todo.push('Asisten pocos a la cita ('+r2.toFixed(0)+'%). Refuerza recordatorios por WhatsApp un día antes y una hora antes.');
-  if(r3!=null&&k.asistio>=5&&r3<REF.cierre*0.6)todo.push('Pocos de los que asisten contratan ('+r3.toFixed(0)+'%). El tema está en la asesoría o el seguimiento posterior, no en los anuncios.');}
- // qué hacer
- if(why.some(function(w){return/fatiga|CTR/.test(w)}))todo.unshift('Renueva el creativo: cambia la imagen y la primera línea del texto. Si tienes diseños en la Banca, es buen momento para usarlos.');
- if(why.some(function(w){return/100 clics|Pocos clics/.test(w)}))todo.unshift('Revisa la landing en el celular: que cargue en menos de 3 segundos, que repita la promesa del anuncio y que el formulario pida solo lo necesario.');
- if(why.some(function(w){return/CPM/.test(w)}))todo.push('Amplía el público (edad, intereses o Advantage+) o rota a una audiencia nueva para bajar el CPM.');
- if(why.some(function(w){return/invirtió menos/.test(w)}))todo.push('Si quieres recuperar el volumen de leads, regresa el presupuesto al nivel anterior; el costo por lead no empeoró por la baja de inversión.');
- if(why.some(function(w){return/no llegan|perdiendo leads/.test(w)}))todo.unshift('Revisa la conexión del formulario con Lead Machine y que el enlace del anuncio lleve utm_id y utm_content.');
- if(!why.length&&c.L)ok.push('No veo un problema claro: las métricas están en rangos sanos'+(pv?' y estables contra el periodo anterior':'')+'.');
+  function pl(n,a,b){return n+' '+(n==1?a:b)}
+  det.push('De '+k.leads+' leads, '+pl(k.citas,'agendó','agendaron')+' cita ('+r1.toFixed(0)+'%), '+pl(k.asistio,'asistió','asistieron')+(r2!=null?' ('+r2.toFixed(0)+'% de las citas)':'')+' y '+pl(k.ventas,'contrató','contrataron')+'.');
+  if(r1<REF.cita*0.6)todo.push('El '+r1.toFixed(0)+'% de los leads agenda cita (referencia: ~'+REF.cita+'%). Contactar a los leads lo antes posible después de que llegan suele mejorar este porcentaje.');
+  if(r2!=null&&k.citas>=5&&r2<REF.asis*0.7)todo.push('Asiste el '+r2.toFixed(0)+'% de las citas (referencia: ~'+REF.asis+'%). Los recordatorios por WhatsApp un día antes y una hora antes ayudan a subir la asistencia.');
+  if(r3!=null&&k.asistio>=5&&r3<REF.cierre*0.6)todo.push('Contrata el '+r3.toFixed(0)+'% de quienes asisten (referencia: ~'+REF.cierre+'%). Puede valer la pena revisar en conjunto el seguimiento después de la asesoría.');}
+ // siguientes pasos
+ if(F.track)todo.unshift('Revisar la conexión del formulario con Lead Machine y que los enlaces de los anuncios incluyan utm_id y utm_content.');
+ if(F.cvr)todo.unshift('Revisar la página de destino en celular: que cargue rápido, que mantenga el mismo mensaje del anuncio y que el formulario sea breve.');
+ if(c.ctr!=null&&(c.ctr<REF.ctr*0.7||(pv&&pr.ctr&&pc(c.ctr,pr.ctr)<=-15)))todo.unshift('Probar un creativo nuevo (otra imagen o una primera línea distinta)'+(res=='pos'?' para mantener el buen resultado':'')+'. Si hay diseños en la Banca, se pueden usar aquí.');
+ if(F.cpm)todo.push('Considerar ampliar el público o probar una audiencia nueva para bajar el costo por mostrar los anuncios.');
+ if(F.unico)todo.push('Solo un anuncio tuvo inversión; sumar 2 o 3 variantes le da a Meta más opciones para optimizar.');
+ if(res=='neg'&&F.sp&&(dC==null||dC<=10))todo.push('La baja en leads se explica principalmente por la menor inversión, ya que el costo por lead se mantuvo. Para recuperar el volumen, se puede regresar el presupuesto al nivel anterior.');
+ if(res=='pos'&&c.cpl){if(c.cpl<=T)todo.unshift('El resultado es bueno y está dentro de la meta. Si se sostiene unos días más, se puede aumentar el presupuesto alrededor de 20% para escalar de forma gradual.');
+  else todo.unshift('El resultado mejoró, aunque el costo por lead ('+money(c.cpl)+') sigue arriba de la meta de '+money(T)+'. Conviene dejarla estabilizar y volver a revisar en una semana antes de hacer cambios.')}
+ if(res=='igual'&&c.cpl&&c.cpl>T*1.2)todo.push('El resultado se mantiene estable, con el costo por lead arriba de la meta. Probar un creativo o un enfoque nuevo puede ayudar a bajarlo.');
+ if(!why.length&&c.L)ok.push('Las métricas están en rangos razonables'+(pv?' y sin cambios importantes frente al periodo anterior':'')+'.');
  function ul(t,a){return a.length?'<h5>'+t+'</h5><ul>'+a.map(function(x){return'<li>'+x+'</li>'}).join('')+'</ul>':''}
  return'<button class="x" data-close="1" title="Cerrar">×</button><h4>🔎 Interpretación · '+esc(name)+'</h4>'+
-  '<div class="sub">'+iso(S.from)+' → '+iso(S.to)+(pv?' · comparado con '+iso(pf)+' → '+iso(pt):' · sin periodo anterior comparable, se compara contra referencias del sector')+' · leads de '+c.src+'</div>'+
-  '<div class="vd '+cls+'">'+vd+'</div>'+ul('Por qué',why)+ul('Lo que sí funcionó',ok)+ul('Detalle',det)+ul('Qué haría',todo.filter(function(x,i,a){return a.indexOf(x)==i}).slice(0,5))}
+  '<div class="sub">'+iso(S.from)+' → '+iso(S.to)+(pv?' · comparado con '+iso(pf)+' → '+iso(pt):' · sin periodo anterior comparable; se usan referencias del sector')+' · leads de '+c.src+'</div>'+
+  '<div class="rb '+cls+'">Resultado: '+rtxt+'</div><div class="sub">'+rwhy+'</div>'+
+  '<div class="vd '+cls+'">'+vd+'</div>'+
+  (res=='pos'?ul('Qué ayudó',ok)+ul('Puntos a vigilar',why):ul(res=='neg'?'Qué influyó en la baja':'Qué cambió',why)+ul('Lo que se mantuvo bien',ok))+
+  ul('Detalle',det)+ul('Siguientes pasos sugeridos',todo.filter(function(x,i,a){return a.indexOf(x)==i}).slice(0,5))}
 
 function render(){
  var R=compute(),inCamp=R.ads.filter(function(a){return!S.camp||a.cid==S.camp}),rel=inCamp.filter(relevant);
