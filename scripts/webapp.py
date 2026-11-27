@@ -21,7 +21,7 @@ SESSION_DAYS = 14
 COOKIE = "centiads_s"
 MAX_UPLOAD = 10 * 1024 * 1024
 IMG_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
-STATUSES = ("en_espera", "publicar", "publicado", "descartado")
+STATUSES = ("en_espera", "publicar", "borrador", "publicado", "descartado")
 
 
 SETTINGS = {}
@@ -153,7 +153,7 @@ def api_banca_create(con, email, headers, body):
 
 def api_banca_status(con, item_id, body):
     st = json.loads(body).get("status")
-    if st not in STATUSES:
+    if st not in ("en_espera", "descartado"):  # borrador/publicado solo los pone meta_publish
         raise ValueError("Estado inválido")
     con.run("update cockpit.centiads_banca set status = :s, updated_at = now() where id = cast(:i as uuid)", s=st, i=item_id)
     return {"ok": True}
@@ -210,7 +210,7 @@ async function load(id){ACCT=id;try{localStorage.setItem('centiads.acct',id)}cat
  await fetchBanca();window.CentiadsMount(P)}
 async function fetchBanca(){try{ITEMS=await api('/api/banca?acct='+encodeURIComponent(ACCT))}catch(e){ITEMS=[]}}
 function url(id){return'/banca-img/'+id}
-var ST={en_espera:['a','En espera'],publicar:['g','Listo para publicar'],publicado:['m','Publicado'],descartado:['r','Descartado']};
+var ST={en_espera:['a','En espera'],publicar:['a','En espera'],borrador:['m','Borrador en Meta (pausado)'],publicado:['g','Publicado y activo'],descartado:['r','Descartado']};
 window.CentiadsBanca=function(S,P){
  LAST={S:S,P:P};var box=$('xBanca');if(!box)return;
  var camps=P.camps,list=ITEMS.filter(function(x){return x.status!='descartado'&&(!S.camp||x.campaign_id==S.camp)});
@@ -224,13 +224,21 @@ window.CentiadsBanca=function(S,P){
   '<div class="bgrid">'+(list.length?list.map(function(x){var s=ST[x.status]||['m',x.status];
    return'<div class="bitem"><img src="'+esc(url(x.id))+'" loading="lazy" alt=""><div class="bi"><span class="pill '+s[0]+'">● '+s[1]+'</span><b>'+esc(x.name)+'</b>'+
     '<small>'+esc(camps[x.campaign_id]||'Sin campaña')+'</small>'+(x.headline?'<small>'+esc(x.headline)+'</small>':'')+(x.meta_ad_id?'<small>Anuncio Meta: '+esc(x.meta_ad_id)+'</small>':'')+'</div>'+
-    '<div class="ba">'+(x.status=='en_espera'?'<button class="go" data-a="publicar" data-id="'+x.id+'">Listo para publicar</button>':'')+
-    (x.status=='publicar'?'<button data-a="en_espera" data-id="'+x.id+'">Regresar a espera</button>':'')+
-    (x.status!='publicado'?'<button data-a="descartado" data-id="'+x.id+'">Descartar</button>':'')+'</div></div>'}).join(''):'<div class="empty">Aún no hay diseños en la banca'+(S.camp?' de esta campaña':'')+'.</div>')+'</div>'+
-  '<p class="bnote">“Listo para publicar” no gasta nada: pídele a Claude que lo publique y lo sube a Meta <b>pausado</b> en la campaña destino; tú decides cuándo activarlo.</p></div>';
+    '<div class="ba">'+((x.status=='en_espera'||x.status=='publicar')?'<button data-m="borrador" data-id="'+x.id+'">Guardar como borrador</button>':'')+
+    (x.status!='publicado'?'<button class="go" data-m="publicar" data-id="'+x.id+'">Publicar</button>':'')+
+    (x.meta_ad_id?'<a class="bl" target="_blank" rel="noopener" href="https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids='+esc(x.meta_ad_id)+'">Ver en Meta ↗</a>':'')+
+    ((x.status=='en_espera'||x.status=='publicar')?'<button data-a="descartado" data-id="'+x.id+'">Descartar</button>':'')+'</div></div>'}).join(''):'<div class="empty">Aún no hay diseños en la banca'+(S.camp?' de esta campaña':'')+'.</div>')+'</div>'+
+  '<p class="bnote"><b>Guardar como borrador</b> lo sube a Meta en pausa, en la campaña destino (no gasta). <b>Publicar</b> lo deja activo en Meta y empieza a gastar. Usa la página, el link y el conjunto de anuncios del anuncio más reciente de esa campaña.</p></div>';
  $('bForm').onsubmit=upload;
- box.querySelectorAll('.ba button').forEach(function(b){b.onclick=async function(){b.disabled=true;
+ box.querySelectorAll('.ba button[data-a]').forEach(function(b){b.onclick=async function(){b.disabled=true;
   try{await api('/api/banca/'+b.dataset.id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:b.dataset.a})})}catch(e){alert(e.message)}
+  await fetchBanca();window.CentiadsBanca(LAST.S,LAST.P)}});
+ box.querySelectorAll('.ba button[data-m]').forEach(function(b){b.onclick=async function(){var m=b.dataset.m;
+  if(m=='publicar'&&!confirm('¿Publicar este anuncio? Quedará activo en Meta Ads y empezará a gastar presupuesto.'))return;
+  box.querySelectorAll('.ba button').forEach(function(x){x.disabled=true});b.textContent=m=='publicar'?'Publicando…':'Guardando…';
+  try{var r=await api('/api/banca/'+b.dataset.id+'/meta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m})});
+   alert((m=='publicar'?'✅ Publicado y activo en Meta':'✅ Guardado como borrador en Meta (pausado)')+(r.adset?'\nConjunto: '+r.adset:'')+(r.aviso?'\n\n⚠️ '+r.aviso:''))}
+  catch(e){alert('No se pudo: '+e.message)}
   await fetchBanca();window.CentiadsBanca(LAST.S,LAST.P)}})};
 async function upload(e){e.preventDefault();var f=e.target,file=f.f.files[0];if(!file)return;
  if(file.size>10485760){alert('La imagen pesa más de 10 MB.');return}
@@ -254,6 +262,7 @@ APP_CSS = """
 .bitem img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:#0a0e15}
 .bitem .bi{padding:8px 10px;font-size:12px}.bitem .bi b{display:block;font-size:13px}.bitem .bi small{color:var(--mu);display:block}
 .bitem .ba{display:flex;gap:6px;flex-wrap:wrap;padding:0 10px 10px}.bitem .ba button{font:inherit;font-size:11px;border-radius:6px;border:1px solid var(--bd);background:var(--panel);color:var(--tx);padding:4px 8px;cursor:pointer}
+.bitem .ba a.bl{font-size:11px;padding:4px 6px;color:var(--ac)}
 .bitem .ba button.go{background:var(--ac);color:#04101f;border-color:var(--ac);font-weight:700}
 .bnote{color:var(--mu);font-size:12px;margin:8px 0 0}
 """

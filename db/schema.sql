@@ -217,7 +217,7 @@ create table if not exists centiads_banca (       -- creativos en espera (imagen
   image       bytea not null,                      -- el diseño (PNG/JPG/WebP, máx 10 MB)
   image_type  text not null,
   status      text not null default 'en_espera'
-              check (status in ('en_espera', 'publicar', 'publicado', 'descartado')),
+              check (status in ('en_espera', 'publicar', 'borrador', 'publicado', 'descartado')),
   meta_ad_id  text,
   notes       text,
   created_by  text,

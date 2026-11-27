@@ -507,6 +507,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if u.path == "/api/banca":
                     return self._json(webapp.api_banca_create(con, email, self.headers, body))
+                m = re.fullmatch(r"/api/banca/([0-9a-f-]{36})/meta", u.path)
+                if m:
+                    import meta_publish
+                    return self._json(meta_publish.publish(con, m.group(1), json.loads(body or b"{}").get("mode")))
                 m = re.fullmatch(r"/api/banca/([0-9a-f-]{36})/status", u.path)
                 if m:
                     return self._json(webapp.api_banca_status(con, m.group(1), body))
