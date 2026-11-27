@@ -328,7 +328,7 @@ function render(){
  var opts=Object.keys(P.camps).filter(function(c){return csp[c]>0||R.camp[c]||act[c]||c==S.camp})
   .sort(function(x,y){return(act[y]?1:0)-(act[x]?1:0)||(csp[y]||0)-(csp[x]||0)});
  $('xSel').innerHTML='📊<select class="csel" id="xCampSel" title="Elige una campaña para ver solo sus métricas y anuncios"><option value="">Todas las campañas ('+opts.length+')</option>'+
-  opts.map(function(c){return'<option value="'+esc(c)+'"'+(S.camp==c?' selected':'')+'>'+(act[c]?'● ':'○ ')+esc(P.camps[c]||c)+' · '+money(csp[c]||0)+'</option>'}).join('')+'</select>'+
+  opts.map(function(c){return'<option value="'+esc(c)+'"'+(S.camp==c?' selected':'')+'>'+(act[c]?'🟢 ':'⚪ ')+esc(P.camps[c]||c)+' · '+money(csp[c]||0)+'</option>'}).join('')+'</select>'+
   (S.camp?'<a data-c="">× ver todas</a>':'')+'<small>'+iso(S.from)+' → '+iso(S.to)+'</small>'+
   '<button class="ib" data-int="1">🔎 Interpretar desempeño'+(S.camp?' de esta campaña':'')+'</button>';
  $('xInt').innerHTML=S.int?'<div class="intp">'+interp(S.camp)+'</div>':'';
