@@ -131,7 +131,7 @@ def fetch(con, df, dt):
     con.run("set search_path to cockpit, public")
     accts = con.run("""select meta_ad_account_id, name, segment, currency, ghl_location_id,
         (ghl_pit is not null and ghl_pit <> '') as has_pit, coalesce(ghl_utm_field,'utm_campaign')
-        from clients order by name""")
+        from clients where active order by name""")
     camps = con.run("""select meta_ad_account_id, campaign_id, max(campaign_name), max(status),
         sum(spend), sum(impressions), sum(clicks), sum(leads),
         sum(ev_solicitud), sum(ev_registro), sum(ev_cita), sum(ev_venta)
@@ -253,7 +253,7 @@ def build_page(tab, preset, since, until):
                 f'<span><span class="dot" style="background:var(--a)"></span>7–13</span><span><span class="dot" style="background:var(--r)"></span>&lt;7</span>'
                 f'<span style="margin-left:12px">Solic./Registros/Citas/Ventas se llenan al <b>conectar GHL</b>.</span></div></section>')
 
-    forms = "".join(f'<form id="g{i}" method="post" action="/save-ghl">'
+    forms = "".join(f'<form id="g{i}" method="post" action="/save-ghl" autocomplete="off">'
                     f'<input type="hidden" name="acct" value="{a[0]}"></form>' for i, a in enumerate(accts))
     ghl_rows = ""
     for i, a in enumerate(accts):
@@ -261,8 +261,8 @@ def build_page(tab, preset, since, until):
         pit_ph = "•••• guardado (vacío = conservar)" if has_pit else "pit-..."
         pit_tag = '<span class="tag g">•••• ok</span>' if has_pit else '<span class="tag a">falta</span>'
         ghl_rows += (f'<tr><td><input form="g{i}" name="name" value="{a[1]}" style="width:170px"></td><td>{a[2]}</td>'
-                     f'<td><input form="g{i}" name="loc" value="{loc}" placeholder="n1Jw67thJs…" style="width:150px"></td>'
-                     f'<td><input form="g{i}" name="pit" type="password" placeholder="{pit_ph}" style="width:180px"></td>'
+                     f'<td><input form="g{i}" name="loc" value="{loc}" placeholder="n1Jw67thJs…" autocomplete="off" data-1p-ignore data-lpignore="true" style="width:150px"></td>'
+                     f'<td><input form="g{i}" name="pit" type="text" placeholder="{pit_ph}" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" style="width:180px;-webkit-text-security:disc"></td>'
                      f'<td><input form="g{i}" name="utm" value="{utm}" style="width:120px"></td>'
                      f'<td>{pit_tag}</td><td><button class="btn" form="g{i}">Guardar</button></td></tr>')
     ghl_on = " on" if tab == "ghl" else ""
@@ -535,6 +535,17 @@ class Handler(BaseHTTPRequestHandler):
                 ghl_pit = coalesce(nullif(:pit, ''), ghl_pit), updated_at = now()
                 where meta_ad_account_id = :acct""",
                 name=name, loc=(loc or None), utm=utm, pit=pit, acct=acct)
+            # el mismo PIT/location alimenta la actualización diaria (sync_config)
+            r = con.run("select value from cockpit.app_settings where key = 'sync_config'")
+            if r and (loc or pit):
+                cfg = json.loads(r[0][0])
+                for c in cfg["clients"]:
+                    if acct in c["meta"]:
+                        if loc:
+                            c["loc"] = loc
+                        if pit:
+                            c["pit"] = pit
+                con.run("update cockpit.app_settings set value = :v where key = 'sync_config'", v=json.dumps(cfg))
         self._redirect("/?tab=ghl")
 
     def log_message(self, *a):
