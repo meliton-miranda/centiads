@@ -275,7 +275,7 @@ def build_page(tab, preset, since, until):
            f'<tbody>{ghl_rows}</tbody></table></div></section>')
 
     return PAGE.format(nav=nav_html(tab, preset, since, until),
-                       body=view("client", "Clientes") + view("netus", "NetUs (campañas propias)") + ghl,
+                       body=ghl,
                        extra_css="", extra_js="")
 
 
@@ -283,8 +283,7 @@ def nav_html(tab, preset, since, until):
     def navlink(t, label):
         on = " on" if tab == t else ""
         return f'<a class="nl{on}" href="/?tab={t}&preset={preset}&since={since or ""}&until={until or ""}">{label}</a>'
-    return (navlink("client", "Clientes") + navlink("netus", "NetUs") + '<a class="nl" href="/app">Control de Ads</a>'
-            + navlink("ghl", "Cuentas · GHL") + '<form method="post" action="/logout" style="margin:0 0 0 auto">'
+    return ('<a class="nl" href="/app">Control de Ads</a>' + navlink("ghl", "Cuentas · GHL") + '<form method="post" action="/logout" style="margin:0 0 0 auto">'
             '<button class="btn" style="background:#0f1520;color:#e6edf6;border:1px solid #223046">Salir</button></form>')
 
 
@@ -444,8 +443,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if u.path in ("/", "/index.html"):
-                tab = q.get("tab", ["client"])[0]
-                if tab == "ads":
+                tab = q.get("tab", ["ads"])[0]
+                if tab != "ghl":  # las pestañas viejas Clientes/NetUs se quitaron: todo vive en Control de Ads
                     return self._redirect("/app")
                 args = (q.get("preset", ["last_7d"])[0], (q.get("since", [""])[0] or None),
                         (q.get("until", [""])[0] or None))

@@ -268,7 +268,7 @@ def app_page(email, page_tpl, ads_view):
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Centiads · Control de Ads</title>
 <style>{base_css}{ads_view.ADS_CSS}{APP_CSS}</style></head><body>
 <div class="top"><span class="br">🛰️ Centiads <span style="color:var(--mu);font-weight:400;font-size:12px">by NetUs</span></span>
-<a class="nl" href="/?tab=client">Clientes</a><a class="nl" href="/?tab=netus">NetUs</a><a class="nl" href="/?tab=ghl">Cuentas · GHL</a>
+<a class="nl" href="/?tab=ghl">Cuentas · GHL</a>
 <span class="sp"></span><span class="who" id="upd"></span><span class="who">{email}</span>
 <form method="post" action="/logout" style="margin:0"><button class="btn sec">Salir</button></form></div>
 <div class="wrap">{section}</div>
