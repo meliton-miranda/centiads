@@ -214,6 +214,7 @@ create table if not exists centiads_banca (       -- creativos en espera (imagen
   name        text not null,
   headline    text,
   body        text,
+  cta         text,                                -- botón de Meta (REQUEST_TIME…); null = igual que la campaña
   image       bytea not null,                      -- el diseño (PNG/JPG/WebP, máx 10 MB)
   image_type  text not null,
   status      text not null default 'en_espera'

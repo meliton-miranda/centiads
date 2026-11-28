@@ -20,6 +20,15 @@ AD_FIELDS = ("name,status,effective_status,adset_id,created_time,"
              "creative{object_story_spec,asset_feed_spec,url_tags}")
 
 
+# Botones de Meta que se ofrecen en la banca (valor de la API → texto en Meta en español)
+CTAS = {
+    "REQUEST_TIME": "Solicitar cita", "SEE_DETAILS": "Ver detalles", "LEARN_MORE": "Más información",
+    "GET_QUOTE": "Solicitar cotización", "SIGN_UP": "Registrarte", "CONTACT_US": "Contactarnos",
+    "APPLY_NOW": "Enviar solicitud", "BOOK_TRAVEL": "Reservar", "SUBSCRIBE": "Suscribirte",
+    "GET_OFFER": "Obtener oferta", "DOWNLOAD": "Descargar", "SHOP_NOW": "Comprar",
+}
+
+
 class MetaError(ValueError):
     pass
 
@@ -111,11 +120,11 @@ def publish(con, item_id, mode):
     """mode: 'borrador' (pausado) o 'publicar' (activo). Regresa lo que pasó para mostrarlo."""
     if mode not in ("borrador", "publicar"):
         raise ValueError("Acción inválida")
-    r = con.run("""select account_id, campaign_id, name, headline, body, image, image_type, status, meta_ad_id
+    r = con.run("""select account_id, campaign_id, name, headline, body, image, image_type, status, meta_ad_id, cta
                    from cockpit.centiads_banca where id = cast(:i as uuid)""", i=item_id)
     if not r:
         raise ValueError("No encontré ese diseño en la banca")
-    _acct, camp, name, headline, body, image, itype, status, ad_id = r[0]
+    _acct, camp, name, headline, body, image, itype, status, ad_id, cta_sel = r[0]
     if status == "publicado":
         raise ValueError("Este anuncio ya está publicado")
     if not camp:
@@ -135,6 +144,8 @@ def publish(con, item_id, mode):
         img_hash = next(iter(up_img.get("images", {}).values()), {}).get("hash")
         if not img_hash:
             raise MetaError("Meta no regresó la imagen subida.")
+        if cta_sel in CTAS:
+            cta = {"type": cta_sel, "value": {"link": link}}
         link_data = {"link": link, "image_hash": img_hash, "call_to_action": cta,
                      "message": body or msg or "", "name": headline or title or ""}
         if caption:
@@ -144,6 +155,7 @@ def publish(con, item_id, mode):
             spec["instagram_user_id"] = oss["instagram_user_id"]
         creative = _call("POST", f"act_{act}/adcreatives", tok, {
             "name": f"{name} · Centiads", "object_story_spec": spec,
+            "contextual_multi_ads": {"enroll_status": "OPT_OUT"},  # "Anuncios multianunciante" desactivado
             "url_tags": _url_tags((base.get("creative") or {}).get("url_tags"), name)})
         ad = _call("POST", f"act_{act}/ads", tok, {
             "name": name, "adset_id": base["adset_id"], "creative": {"creative_id": creative["id"]},

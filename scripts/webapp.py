@@ -113,7 +113,7 @@ def api_ingest(con, body):
     return {"ok": True, "account_id": acct}
 
 
-BANCA_COLS = "id, account_id, campaign_id, name, headline, body, image_type, status, meta_ad_id, created_by, created_at"
+BANCA_COLS = "id, account_id, campaign_id, name, headline, body, cta, image_type, status, meta_ad_id, created_by, created_at"
 
 
 def api_banca_list(con, acct):
@@ -144,10 +144,12 @@ def api_banca_create(con, email, headers, body):
         raise ValueError("Faltan la cuenta o el nombre del anuncio")
     if ctype not in IMG_TYPES or not data or len(data) > MAX_UPLOAD:
         raise ValueError("La imagen debe ser PNG, JPG o WebP de máximo 10 MB")
-    con.run("""insert into cockpit.centiads_banca(account_id, campaign_id, name, headline, body, image, image_type, created_by)
-               values (:a, :c, :n, :h, :b, :i, :t, :u)""",
+    import meta_publish
+    cta = fields.get("cta") if fields.get("cta") in meta_publish.CTAS else None
+    con.run("""insert into cockpit.centiads_banca(account_id, campaign_id, name, headline, body, cta, image, image_type, created_by)
+               values (:a, :c, :n, :h, :b, :k, :i, :t, :u)""",
             a=acct, c=fields.get("camp") or None, n=fields["name"][:200], h=fields.get("headline") or None,
-            b=fields.get("body") or None, i=data, t=ctype, u=email)
+            b=fields.get("body") or None, k=cta, i=data, t=ctype, u=email)
     return {"ok": True}
 
 
@@ -211,6 +213,7 @@ async function load(id){ACCT=id;try{localStorage.setItem('centiads.acct',id)}cat
 async function fetchBanca(){try{ITEMS=await api('/api/banca?acct='+encodeURIComponent(ACCT))}catch(e){ITEMS=[]}}
 function url(id){return'/banca-img/'+id}
 var ST={en_espera:['a','En espera'],publicar:['a','En espera'],borrador:['m','Borrador en Meta (pausado)'],publicado:['g','Publicado y activo'],descartado:['r','Descartado']};
+var CTAS=__CTAS__,CTAN={};CTAS.forEach(function(c){CTAN[c[0]]=c[1]});
 window.CentiadsBanca=function(S,P){
  LAST={S:S,P:P};var box=$('xBanca');if(!box)return;
  var camps=P.camps,list=ITEMS.filter(function(x){return x.status!='descartado'&&(!S.camp||x.campaign_id==S.camp)});
@@ -219,16 +222,17 @@ window.CentiadsBanca=function(S,P){
   '<form class="bup" id="bForm"><div><label>Diseño (PNG, JPG o WebP · máx 10 MB)</label><input type="file" name="f" accept="image/png,image/jpeg,image/webp" required></div>'+
   '<div><label>Nombre del anuncio</label><input name="name" required placeholder="PPR_Retiro_v4"></div>'+
   '<div><label>Campaña destino</label><select name="camp">'+opts+'</select></div>'+
+  '<div><label>Botón (CTA)</label><select name="cta"><option value="">Igual que la campaña</option>'+CTAS.map(function(c){return'<option value="'+c[0]+'">'+c[1]+'</option>'}).join('')+'</select></div>'+
   '<div><label>Titular</label><input name="headline"></div><div><label>Texto principal</label><textarea name="body"></textarea></div>'+
   '<div><button class="btn" type="submit" id="bBtn">Subir a la banca</button></div></form>'+
   '<div class="bgrid">'+(list.length?list.map(function(x){var s=ST[x.status]||['m',x.status];
    return'<div class="bitem"><img src="'+esc(url(x.id))+'" loading="lazy" alt=""><div class="bi"><span class="pill '+s[0]+'">● '+s[1]+'</span><b>'+esc(x.name)+'</b>'+
-    '<small>'+esc(camps[x.campaign_id]||'Sin campaña')+'</small>'+(x.headline?'<small>'+esc(x.headline)+'</small>':'')+(x.meta_ad_id?'<small>Anuncio Meta: '+esc(x.meta_ad_id)+'</small>':'')+'</div>'+
+    '<small>'+esc(camps[x.campaign_id]||'Sin campaña')+'</small>'+'<small>Botón: '+esc(CTAN[x.cta]||'igual que la campaña')+'</small>'+(x.headline?'<small>'+esc(x.headline)+'</small>':'')+(x.meta_ad_id?'<small>Anuncio Meta: '+esc(x.meta_ad_id)+'</small>':'')+'</div>'+
     '<div class="ba">'+((x.status=='en_espera'||x.status=='publicar')?'<button data-m="borrador" data-id="'+x.id+'">Guardar como borrador</button>':'')+
     (x.status!='publicado'?'<button class="go" data-m="publicar" data-id="'+x.id+'">Publicar</button>':'')+
     (x.meta_ad_id?'<a class="bl" target="_blank" rel="noopener" href="https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids='+esc(x.meta_ad_id)+'">Ver en Meta ↗</a>':'')+
     ((x.status=='en_espera'||x.status=='publicar')?'<button data-a="descartado" data-id="'+x.id+'">Descartar</button>':'')+'</div></div>'}).join(''):'<div class="empty">Aún no hay diseños en la banca'+(S.camp?' de esta campaña':'')+'.</div>')+'</div>'+
-  '<p class="bnote"><b>Guardar como borrador</b> lo sube a Meta en pausa, en la campaña destino (no gasta). <b>Publicar</b> lo deja activo en Meta y empieza a gastar. Usa la página, el link y el conjunto de anuncios del anuncio más reciente de esa campaña.</p></div>';
+  '<p class="bnote">Al subirse a Meta, la opción “Anuncios multianunciante” queda desactivada y los UTM se ponen solos (utm_content = nombre del anuncio). <b>Guardar como borrador</b> lo sube a Meta en pausa, en la campaña destino (no gasta). <b>Publicar</b> lo deja activo en Meta y empieza a gastar. Usa la página, el link y el conjunto de anuncios del anuncio más reciente de esa campaña.</p></div>';
  $('bForm').onsubmit=upload;
  box.querySelectorAll('.ba button[data-a]').forEach(function(b){b.onclick=async function(){b.disabled=true;
   try{await api('/api/banca/'+b.dataset.id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:b.dataset.a})})}catch(e){alert(e.message)}
@@ -268,6 +272,11 @@ APP_CSS = """
 """
 
 
+def _ctas_js():
+    import meta_publish
+    return json.dumps([[k, v] for k, v in meta_publish.CTAS.items()], ensure_ascii=False)
+
+
 def app_page(email, page_tpl, ads_view):
     """Control de Ads + Banca; los datos llegan por /api (no se incrustan en el HTML)."""
     section = re.sub(r'<script type="application/json" id="adsdata">.*?</script>', "",
@@ -281,4 +290,4 @@ def app_page(email, page_tpl, ads_view):
 <span class="sp"></span><span class="who" id="upd"></span><span class="who">{email}</span>
 <form method="post" action="/logout" style="margin:0"><button class="btn sec">Salir</button></form></div>
 <div class="wrap">{section}</div>
-<script>{ads_view.ADS_JS}</script><script>{APP_JS}</script></body></html>"""
+<script>{ads_view.ADS_JS}</script><script>{APP_JS.replace("__CTAS__", _ctas_js())}</script></body></html>"""
