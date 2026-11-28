@@ -170,7 +170,7 @@ def banca_image(con, item_id):
 
 # ---- páginas -----------------------------------------------------------------
 LOGIN_HTML = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Centiads · Entrar</title><style>
+<title>Centiads · Entrar</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0b0f17"><style>
 :root{--bg:#0b0f17;--panel:#131a26;--p2:#0f1520;--bd:#223046;--tx:#e6edf6;--mu:#8ea0b8;--ac:#4f9cff;--r:#ff5c72}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
 .login{max-width:360px;margin:12vh auto;background:var(--panel);border:1px solid var(--bd);border-radius:16px;padding:26px}
@@ -179,7 +179,7 @@ input{width:100%;box-sizing:border-box;background:var(--p2);border:1px solid var
 button{width:100%;background:var(--ac);color:#04101f;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
 .err{color:var(--r);font-size:13px;margin-top:10px}
 @media(max-width:420px){.login{margin:8vh 16px}}
-</style></head><body><form class="login" method="post" action="/login"><h1>🛰️ Centiads</h1>
+</style></head><body><form class="login" method="post" action="/login"><h1><img src="/logo.svg" alt="" width="30" height="30" style="vertical-align:-7px;margin-right:8px">Centiads</h1>
 <p>Plataforma de anuncios NetUs. Acceso solo para el equipo autorizado.</p>
 <input name="email" type="email" placeholder="tu@netus.mx" autocomplete="username" required>
 <input name="password" type="password" placeholder="Contraseña" autocomplete="current-password" required>
@@ -283,9 +283,9 @@ def app_page(email, page_tpl, ads_view):
                      ads_view.render([], "", None), flags=re.S)
     base_css = re.search(r"<style>(.*?)\{extra_css\}", page_tpl, re.S).group(1).replace("{{", "{").replace("}}", "}")
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Centiads · Control de Ads</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Centiads · Control de Ads</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0b0f17">
 <style>{base_css}{ads_view.ADS_CSS}{APP_CSS}</style></head><body>
-<div class="top"><span class="br">🛰️ Centiads <span style="color:var(--mu);font-weight:400;font-size:12px">by NetUs</span></span>
+<div class="top"><span class="br"><img src="/logo.svg" alt="" width="22" height="22" style="vertical-align:-5px;margin-right:6px">Centiads <span style="color:var(--mu);font-weight:400;font-size:12px">by NetUs</span></span>
 <a class="nl" href="/?tab=ghl">Cuentas · GHL</a>
 <span class="sp"></span><span class="who" id="upd"></span><span class="who">{email}</span>
 <form method="post" action="/logout" style="margin:0"><button class="btn sec">Salir</button></form></div>

@@ -360,7 +360,7 @@ def daterange_bar(seg, preset, since, until, df, dt, extra=None):
 
 
 PAGE = """<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Centiads by NetUs</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Centiads by NetUs</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0b0f17">
 <style>
 :root{{--bg:#0b0f17;--panel:#131a26;--p2:#0f1520;--bd:#223046;--tx:#e6edf6;--mu:#8ea0b8;--ac:#4f9cff;--r:#ff5c72;--a:#ffbf47;--g:#37d39a}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}}
@@ -384,13 +384,17 @@ th:first-child,td:first-child{{text-align:left}}th{{color:var(--mu);font-weight:
 .v{{display:none}}.v.on{{display:block}}
 {extra_css}
 </style></head><body>
-<nav class="nav"><span class="br">🛰️ Centiads <span style="color:var(--mu);font-weight:400;font-size:12px">by NetUs</span></span>{nav}</nav>
+<nav class="nav"><span class="br"><img src="/logo.svg" alt="" width="22" height="22" style="vertical-align:-5px;margin-right:6px">Centiads <span style="color:var(--mu);font-weight:400;font-size:12px">by NetUs</span></span>{nav}</nav>
 <div class="wrap">{body}</div>
 <script>
 function t(id){{event.stopPropagation();document.getElementById(id).classList.toggle('on');
  var c=document.getElementById('c-'+id);if(c)c.textContent=c.textContent=='▸'?'▾':'▸';}}
 {extra_js}
 </script></body></html>"""
+
+
+STATIC = {"/favicon.ico": ("favicon.ico", "image/x-icon"), "/logo.svg": ("logo.svg", "image/svg+xml"),
+          "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"), "/logo-512.png": ("logo-512.png", "image/png")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -438,6 +442,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, webapp.login_page(q.get("next", ["/"])[0], "err" in q))
         if u.path == "/healthz":
             return self._send(200, b"ok", "text/plain")
+        if u.path in STATIC:
+            f, ctype = STATIC[u.path]
+            return self._send(200, (Path(__file__).parent / "static" / f).read_bytes(), ctype,
+                              (("Cache-Control", "public, max-age=604800"),))
         email = self._user(u.path)
         if not email:
             return
